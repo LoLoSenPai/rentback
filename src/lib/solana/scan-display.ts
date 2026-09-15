@@ -1,5 +1,11 @@
 import type { RentBackApiAccount, RentBackApiResult } from "@/lib/solana/scan";
-import { formatLamportsAsSol } from "@/lib/rent-calculations";
+import {
+  additionalUnlock,
+  calculateProjectedClaimableLamports,
+  formatLamportsAsSol,
+  projectRentMinimumFromLamportsPerByte,
+} from "@/lib/rent-calculations";
+import { NEXT_RENT_PHASE } from "@/lib/rent-phases";
 
 type ScanAccountDisplayRow = {
   accountAddress: string;
@@ -15,6 +21,8 @@ type ScanAccountDisplayRow = {
 export type ScanDisplayViewModel = {
   totals: {
     claimableNowSol: string;
+    projectedNextPhaseTotalSol: string;
+    additionalUnlockNextPhaseSol: string;
     projectedPhase2TotalSol: string;
     projectedPhase5TotalSol: string;
     additionalUnlockPhase2Sol: string;
@@ -27,6 +35,16 @@ export type ScanDisplayViewModel = {
 
 export function buildScanViewModel(scanResult: RentBackApiResult): ScanDisplayViewModel {
   const claimableNowLamports = BigInt(scanResult.totals.claimableNowLamports);
+  // Keep historical phase-2 API fields unchanged; calculate the next phase
+  // from the scanned balances, including accounts already reclaimed today.
+  const additionalUnlockNextPhaseLamports = scanResult.accounts.reduce((total, account) => {
+    if (account.isNativeWrapped) return total;
+    const projected = calculateProjectedClaimableLamports(
+      BigInt(account.lamports),
+      projectRentMinimumFromLamportsPerByte(account.dataSize, NEXT_RENT_PHASE.lamportsPerByte),
+    );
+    return total + additionalUnlock(BigInt(account.claimableNowLamports), projected);
+  }, 0n);
   const projectedPhase2TotalSol = formatLamportsAsSol(
     claimableNowLamports + BigInt(scanResult.totals.additionalUnlockPhase2Lamports),
   );
@@ -55,6 +73,8 @@ export function buildScanViewModel(scanResult: RentBackApiResult): ScanDisplayVi
   return {
     totals: {
       claimableNowSol: `${scanResult.totals.claimableNowSol} SOL`,
+      projectedNextPhaseTotalSol: `${formatLamportsAsSol(claimableNowLamports + additionalUnlockNextPhaseLamports)} SOL`,
+      additionalUnlockNextPhaseSol: `${formatLamportsAsSol(additionalUnlockNextPhaseLamports)} SOL`,
       projectedPhase2TotalSol: `${projectedPhase2TotalSol} SOL`,
       projectedPhase5TotalSol: `${projectedPhase5TotalSol} SOL`,
       additionalUnlockPhase2Sol: `${scanResult.totals.additionalUnlockPhase2Sol} SOL`,

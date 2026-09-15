@@ -12,14 +12,14 @@ export const RENT_PHASES: RentPhase[] = [
     label: "Phase 1",
     lamportsPerByte: 6333,
     reductionPercent: 9,
-    isLiveHint: true,
+    isLiveHint: false,
   },
   {
     id: "phase-2",
     label: "Phase 2",
     lamportsPerByte: 5080,
     reductionPercent: 27,
-    isLiveHint: false,
+    isLiveHint: true,
   },
   {
     id: "phase-3",
@@ -45,6 +45,9 @@ export const RENT_PHASES: RentPhase[] = [
 ];
 
 export const RENT_HISTORY_ORIGINAL_LAMPORTS_PER_BYTE = 6960;
+
+// Phase 2 is live; phase 3 is the next planned reduction.
+export const NEXT_RENT_PHASE = RENT_PHASES[2];
 
 export const RENT_PHASE_2_LAMPORTS_PER_BYTE = RENT_PHASES[1].lamportsPerByte;
 export const RENT_PHASE_FINAL_LAMPORTS_PER_BYTE = RENT_PHASES[4].lamportsPerByte;

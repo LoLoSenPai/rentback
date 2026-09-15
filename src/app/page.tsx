@@ -3,7 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import { BuilderLinks } from "./builder-links";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
-import { RENT_PHASES } from "@/lib/rent-phases";
+import { NEXT_RENT_PHASE, RENT_PHASES } from "@/lib/rent-phases";
 import { buildScanViewModel } from "@/lib/solana/scan-display";
 import { ReclaimPanel } from "@/app/reclaim-panel";
 import { WalletControl } from "@/app/wallet-control";
@@ -60,8 +60,8 @@ export default function HomePage() {
 
   const hasScanned = result !== null;
   const claimableNow = viewModel?.totals.claimableNowSol ?? "0 SOL";
-  const nextPhaseAdditional = viewModel?.totals.additionalUnlockPhase2Sol ?? "0 SOL";
-  const nextPhaseTotal = viewModel?.totals.projectedPhase2TotalSol ?? "0 SOL";
+  const nextPhaseAdditional = viewModel?.totals.additionalUnlockNextPhaseSol ?? "0 SOL";
+  const nextPhaseTotal = viewModel?.totals.projectedNextPhaseTotalSol ?? "0 SOL";
   const finalPhaseAdditional = viewModel?.totals.additionalUnlockPhase5Sol ?? "0 SOL";
   const finalPhaseTotal = viewModel?.totals.projectedPhase5TotalSol ?? "0 SOL";
   const eligibleCount = viewModel?.totals.claimableAccounts ?? 0;
@@ -242,7 +242,7 @@ export default function HomePage() {
                   <p className="mt-2 text-2xl font-black text-white">{nextPhaseAdditional}</p>
                   <p className="mt-2 text-sm text-slate-300">+ additional unlock</p>
                   <p className="mt-1 text-sm text-slate-100">Projected total: {nextPhaseTotal}</p>
-                  <p className="mt-2 text-[11px] text-slate-500">Phase 2 estimate, not a guaranteed outcome.</p>
+                  <p className="mt-2 text-[11px] text-slate-500">{NEXT_RENT_PHASE.label} estimate, not a guaranteed outcome.</p>
                 </article>
                 <article className="rounded-xl border border-rent-border bg-rent-bg/70 p-4">
                   <p className="text-xs uppercase text-slate-400">Full planned rollout</p>
@@ -275,7 +275,7 @@ export default function HomePage() {
                       >
                         {index + 1}
                       </span>
-                      <span className={`mt-2 ${phase.current ? "text-white" : "text-slate-400"}`}>{phase.label}</span>
+                      <span className={`mt-2 ${phase.current ? "text-white" : "text-slate-400"}`}>{phase.label}{phase.current ? " - LIVE" : ""}</span>
                       <span className={`mt-1 font-medium ${phase.current ? "text-rent-accent" : "text-slate-500"}`}>
                         {phase.percent}
                       </span>
