@@ -21,11 +21,13 @@ const secondary = "min-h-11 rounded-xl border border-rent-border px-4 py-2 text-
 const storageKey = "rentback:reclaim-receipts:v1";
 const sol = (value: string) => `${formatLamportsAsSol(decimalLamports(value))} SOL`;
 
-export function ReclaimPanel({ scan, onConnect, onRescan }: { scan: RentBackApiResult; onConnect: () => void; onRescan: (owner: string) => Promise<void> }) {
+export function ReclaimPanel({ scan, manualScanRevision = 0, onConnect, onRescan }: { scan: RentBackApiResult; manualScanRevision?: number; onConnect: () => void; onRescan: (owner: string) => Promise<void> }) {
   const connection = useConnectedWallet(walletClient);
   const owner = scan.scannedWallet;
   const activeOwner = useRef(owner);
   activeOwner.current = owner;
+  const activeScanRevision = useRef(manualScanRevision);
+  activeScanRevision.current = manualScanRevision;
   const state = getWalletOwnershipState({ scanResult: scan, connectedWalletAddress: connection?.account.address ?? null }).state;
   const [review, setReview] = useState<ReclaimReview | null>(null);
   const [receipts, setReceipts] = useState<ReclaimReceipt[]>([]);
@@ -54,7 +56,7 @@ export function ReclaimPanel({ scan, onConnect, onRescan }: { scan: RentBackApiR
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { mounted.current = false; clearInterval(timer); };
   }, []);
-  useEffect(() => { setReview(null); }, [connection?.account.address, connection?.wallet.name, owner]);
+  useEffect(() => { setReview(null); }, [connection?.account.address, connection?.wallet.name, owner, manualScanRevision]);
 
   function saveReceipt(receipt: ReclaimReceipt) {
     const key = (entry: ReclaimReceipt) => `${entry.owner}:${entry.batch.blockhash}:${entry.batch.accounts.map((a) => a.address).join(",")}`;
@@ -80,7 +82,7 @@ export function ReclaimPanel({ scan, onConnect, onRescan }: { scan: RentBackApiR
     setProgress("Checking current accounts, rent and simulations...");
     const next = await reclaimRequest<ReclaimReview>({ action: "prepare", owner, scannedWallet: owner, candidates });
     if (walletClient.wallet.getState().connected?.account.address !== owner) throw new Error("Wallet account changed. Connect the scanned wallet again.");
-    if (mounted.current && activeOwner.current === owner) setReview(next);
+    if (mounted.current && activeOwner.current === owner && activeScanRevision.current === manualScanRevision) setReview(next);
   }
   async function checkReceipt(receipt: ReclaimReceipt, poll: boolean) {
     let next = receipt;

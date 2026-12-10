@@ -68,6 +68,70 @@ describe("RentBack API DTO serialization", () => {
 });
 
 describe("client scan view model rendering", () => {
+  it.each([
+    [5080, "Phase 2", "Phase 3"],
+    [2575, "Phase 3", "Phase 4"],
+    [1322, "Phase 4", "Phase 5"],
+    [696, "Phase 5", undefined],
+  ])("selects the current and next phases from rate %s", (rate, current, next) => {
+    const vm = buildScanViewModel({
+      scannedWallet: "11111111111111111111111111111112",
+      scannedAt: "2026-12-10T00:00:00.000Z",
+      rentLamportsPerByte: rate,
+      totals: {
+        totalAccounts: 0,
+        claimableAccounts: 0,
+        claimableNowLamports: "0",
+        additionalUnlockPhase2Lamports: "0",
+        additionalUnlockPhase5Lamports: "0",
+        claimableNowSol: "0.000",
+        additionalUnlockPhase2Sol: "0.000",
+        additionalUnlockPhase5Sol: "0.000",
+      },
+      accounts: [],
+    });
+    expect(vm.rollout.current?.label).toBe(current);
+    expect(vm.rollout.next?.label).toBe(next);
+  });
+
+  it("projects phase 4 on an already reclaimed account and excludes wrapped SOL", () => {
+    const account = buildTokenAccountProjection({
+      accountAddress: "token-account-1",
+      program: "SPL Token",
+      mint: "mint-1",
+      lamports: 754475n,
+      dataSize: 165,
+      isNativeWrapped: false,
+      currentRentMinimumLamports: 754475n,
+      projectedPhase2MinimumLamports: 1488440n,
+      projectedPhase5MinimumLamports: 203928n,
+    });
+    const accounts = [account, {
+      ...account,
+      accountAddress: "wrapped-account",
+      isNativeWrapped: true,
+      projectedPhase5ClaimableLamports: 0n,
+      additionalUnlockPhase5Lamports: 0n,
+    }];
+    const totals = sumScanTotals(accounts);
+    const vm = buildScanViewModel(toRentBackApiResult({
+      scannedWallet: "11111111111111111111111111111112",
+      scannedAt: "2026-12-10T00:00:00.000Z",
+      rentLamportsPerByte: 2575,
+      accounts,
+      totals: {
+        ...totals,
+        claimableNowSol: "0.000",
+        additionalUnlockPhase2Sol: "0.000",
+        additionalUnlockPhase5Sol: formatLamportsAsSol(totals.additionalUnlockPhase5Lamports),
+      },
+    }));
+    expect(vm.totals.claimableNowSol).toBe("0.000 SOL");
+    expect(vm.totals.additionalUnlockNextPhaseSol).toBe("0.000367129 SOL");
+    expect(vm.totals.projectedNextPhaseTotalSol).toBe("0.000367129 SOL");
+    expect(vm.totals.projectedPhase5TotalSol).toBe("0.000550547 SOL");
+  });
+
   it("renders successful non-zero scan response data without bigint operations", () => {
     const vm = buildScanViewModel({
       scannedWallet: "11111111111111111111111111111112",

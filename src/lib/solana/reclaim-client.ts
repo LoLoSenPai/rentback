@@ -424,12 +424,15 @@ export function remainingCandidates(
   review: ReclaimReview,
   receipts: readonly ReclaimReceipt[],
 ) {
+  // A past reclaim at a different rent floor does not settle this withdrawal.
+  const reviewedSource = (blockhash: string, account: { address: string; rentMinimum: string }) =>
+    `${blockhash}:${account.address}:${account.rentMinimum}`;
   const completed = new Set(
     receipts
       .filter((receipt) => receipt.owner === review.owner && receipt.status === "confirmed")
-      .flatMap((receipt) => receipt.batch.accounts.map((account) => account.address)),
+      .flatMap((receipt) => receipt.batch.accounts.map((account) => reviewedSource(receipt.batch.blockhash, account))),
   );
-  return review.batches
-    .flatMap((batch) => batch.accounts.map((account) => account.address))
-    .filter((candidate) => !completed.has(candidate));
+  return review.batches.flatMap((batch) => batch.accounts
+    .filter((account) => !completed.has(reviewedSource(batch.blockhash, account)))
+    .map((account) => account.address));
 }

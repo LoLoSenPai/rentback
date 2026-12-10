@@ -290,6 +290,16 @@ describe("consent, partial failures and retry", () => {
     expect(retry.batches.flatMap((b) => b.accounts.map((a) => a.address))).toEqual([key(3)]);
     expect(history.slice(0, 2).map((r) => r.signature)).toEqual(["signature-0", "signature-1"]);
   });
+  it("keeps an account eligible when the previous receipt used an older rent floor", () => {
+    const first = batch([account(1)]);
+    const second = batch([{ ...account(2), rentMinimum: "754475" }]);
+    const previousWave = batch([{ ...account(2), rentMinimum: "1488440" }]);
+    const history: ReclaimReceipt[] = [
+      { owner, batch: first, status: "confirmed" },
+      { owner, batch: previousWave, status: "confirmed" },
+    ];
+    expect(remainingCandidates(review([first, second]), history)).toEqual([key(2)]);
+  });
   it("blocks unknown send outcomes until reconciliation instead of claiming failure", async () => {
     const { current } = connection(); const saved: ReclaimReceipt[] = [];
     await expect(executeReviewedBatch(review(), owner, { getConnection: () => current, onReceipt: (r) => saved.push(r), submit: async () => { throw new Error("Response lost"); } })).rejects.toThrow(/lost/);

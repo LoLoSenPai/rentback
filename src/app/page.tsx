@@ -3,26 +3,16 @@
 import { FormEvent, useMemo, useState } from "react";
 import { BuilderLinks } from "./builder-links";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
-import { NEXT_RENT_PHASE, RENT_PHASES } from "@/lib/rent-phases";
+import { RENT_PHASES, RENT_PHASE_FINAL_LAMPORTS_PER_BYTE } from "@/lib/rent-phases";
 import { buildScanViewModel } from "@/lib/solana/scan-display";
 import { ReclaimPanel } from "@/app/reclaim-panel";
 import { WalletControl } from "@/app/wallet-control";
 import { walletClient } from "@/lib/solana/wallet-client";
-import {
-  getWalletOwnershipState,
-  shouldShowUseConnectedWalletAction,
-  type WalletOwnershipContext,
-} from "@/lib/solana/wallet-ownership";
+import { shouldShowUseConnectedWalletAction } from "@/lib/solana/wallet-ownership";
 import { type RentBackApiResult } from "@/lib/solana/scan";
 
 type ScanResponse = RentBackApiResult | { error: string };
 type WalletScanResponse = RentBackApiResult;
-
-const timelinePhases = RENT_PHASES.map((phase) => ({
-  label: phase.label,
-  percent: `${phase.reductionPercent}%`,
-  current: phase.isLiveHint,
-}));
 
 function shortenAddress(address: string): string {
   if (address.length <= 13) {
@@ -43,6 +33,7 @@ export default function HomePage() {
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<WalletScanResponse | null>(null);
+  const [manualScanRevision, setManualScanRevision] = useState(0);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const [showAllAccounts, setShowAllAccounts] = useState(false);
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
@@ -60,6 +51,8 @@ export default function HomePage() {
 
   const hasScanned = result !== null;
   const claimableNow = viewModel?.totals.claimableNowSol ?? "0 SOL";
+  const nextPhase = viewModel?.rollout.next;
+  const showFinalProjection = nextPhase && nextPhase.lamportsPerByte !== RENT_PHASE_FINAL_LAMPORTS_PER_BYTE;
   const nextPhaseAdditional = viewModel?.totals.additionalUnlockNextPhaseSol ?? "0 SOL";
   const nextPhaseTotal = viewModel?.totals.projectedNextPhaseTotalSol ?? "0 SOL";
   const finalPhaseAdditional = viewModel?.totals.additionalUnlockPhase5Sol ?? "0 SOL";
@@ -109,7 +102,7 @@ export default function HomePage() {
     </section>
   );
 
-  const walletStatusPanel = result ? <ReclaimPanel scan={result} onConnect={() => setWalletPickerOpen(true)} onRescan={async (owner) => {
+  const walletStatusPanel = result ? <ReclaimPanel scan={result} manualScanRevision={manualScanRevision} onConnect={() => setWalletPickerOpen(true)} onRescan={async (owner) => {
     const response = await fetch("/api/scan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ walletAddress: owner }) });
     const payload = await response.json() as ScanResponse;
     if (!response.ok || "error" in payload) throw new Error("error" in payload ? payload.error : "Unable to refresh scan.");
@@ -152,6 +145,7 @@ export default function HomePage() {
 
       const scanPayload = payload as WalletScanResponse;
       setResult(scanPayload);
+      setManualScanRevision((revision) => revision + 1);
       setWalletAddress(walletToScan);
       setError(null);
       setWalletPickerOpen(false);
@@ -174,7 +168,7 @@ export default function HomePage() {
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3"><span className="font-semibold tracking-tight">RentBack</span><WalletControl open={walletPickerOpen} onOpenChange={setWalletPickerOpen} onUseWallet={setWalletAddress} /></div>
         <header className="mx-auto max-w-3xl text-center">
           <p className="text-xs uppercase tracking-[0.22em] text-slate-400">SOLANA RENT UTILITY</p>
-          <h1 className="mt-4 text-4xl font-black tracking-tight text-white md:text-3xl sm:text-5xl">Solana rent just dropped.</h1>
+          <h1 className="mt-4 text-4xl font-black tracking-tight text-white md:text-3xl sm:text-5xl">Reclaim excess Solana rent.</h1>
           <p className="mt-3 text-base leading-relaxed text-slate-300 md:text-lg">
             See how much SOL your wallet can reclaim from token accounts.
           </p>
@@ -236,22 +230,22 @@ export default function HomePage() {
               <p className="mt-1 text-5xl font-black tracking-tight text-white">{claimableNow}</p>
               <p className="mt-2 text-sm text-slate-300">Across {eligibleCount} eligible token accounts</p>
 
-              <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {nextPhase && <div className={`mt-5 grid gap-3 ${showFinalProjection ? "md:grid-cols-2" : ""}`}>
                 <article className="rounded-xl border border-rent-border bg-rent-bg/70 p-4">
                   <p className="text-xs uppercase text-slate-400">Next rent drop</p>
                   <p className="mt-2 text-2xl font-black text-white">{nextPhaseAdditional}</p>
                   <p className="mt-2 text-sm text-slate-300">+ additional unlock</p>
                   <p className="mt-1 text-sm text-slate-100">Projected total: {nextPhaseTotal}</p>
-                  <p className="mt-2 text-[11px] text-slate-500">{NEXT_RENT_PHASE.label} estimate, not a guaranteed outcome.</p>
+                  <p className="mt-2 text-[11px] text-slate-500">{nextPhase.label} estimate, not a guaranteed outcome.</p>
                 </article>
-                <article className="rounded-xl border border-rent-border bg-rent-bg/70 p-4">
+                {showFinalProjection && <article className="rounded-xl border border-rent-border bg-rent-bg/70 p-4">
                   <p className="text-xs uppercase text-slate-400">Full planned rollout</p>
                   <p className="mt-2 text-2xl font-black text-white">{finalPhaseAdditional}</p>
                   <p className="mt-2 text-sm text-slate-300">+ additional unlock</p>
                   <p className="mt-1 text-sm text-slate-100">Projected total: {finalPhaseTotal}</p>
                   <p className="mt-2 text-[11px] text-slate-500">Final phase estimate, for planning only.</p>
-                </article>
-              </div>
+                </article>}
+              </div>}
             {walletStatusPanel}
             </section>
             {educationalSection}
@@ -264,26 +258,28 @@ export default function HomePage() {
               <div className="relative mt-4">
                 <div className="absolute left-0 right-0 top-3 h-[2px] bg-rent-border" />
                 <div className="relative grid grid-cols-5">
-                  {timelinePhases.map((phase, index) => (
-                    <div key={phase.label} className="flex flex-col items-center text-xs">
+                  {RENT_PHASES.map((phase, index) => {
+                    const current = phase.id === viewModel?.rollout.current?.id;
+                    return <div key={phase.id} className="flex flex-col items-center text-xs" aria-current={current ? "step" : undefined}>
                       <span
                         className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 ${
-                          phase.current
+                          current
                             ? "border-rent-accent bg-rent-accent/20 text-rent-accent shadow-[0_0_0_4px_rgba(86,182,247,0.08)]"
                             : "border-slate-500/70 bg-rent-bg text-slate-400"
                         }`}
                       >
                         {index + 1}
                       </span>
-                      <span className={`mt-2 ${phase.current ? "text-white" : "text-slate-400"}`}>{phase.label}{phase.current ? " - LIVE" : ""}</span>
-                      <span className={`mt-1 font-medium ${phase.current ? "text-rent-accent" : "text-slate-500"}`}>
-                        {phase.percent}
+                      <span className={`mt-2 ${current ? "text-white" : "text-slate-400"}`}>{phase.label}</span>
+                      <span className={`mt-1 font-medium ${current ? "text-rent-accent" : "text-slate-500"}`}>
+                        {phase.reductionPercent}%
                       </span>
-                    </div>
-                  ))}
+                      {current && <span className="mt-1 text-[10px] text-rent-accent">LIVE</span>}
+                    </div>;
+                  })}
                 </div>
               </div>
-              <p className="mt-3 text-xs text-slate-400">● LIVE is active now. Future phases are estimates and may change.</p>
+              <p className="mt-3 text-xs text-slate-400">Reductions are measured from the original rent rate.</p>
             </section>
           </>
         )}

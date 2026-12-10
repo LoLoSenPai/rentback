@@ -5,7 +5,7 @@ import {
   formatLamportsAsSol,
   projectRentMinimumFromLamportsPerByte,
 } from "@/lib/rent-calculations";
-import { NEXT_RENT_PHASE } from "@/lib/rent-phases";
+import { getRentRollout } from "@/lib/rent-phases";
 
 type ScanAccountDisplayRow = {
   accountAddress: string;
@@ -19,6 +19,7 @@ type ScanAccountDisplayRow = {
 };
 
 export type ScanDisplayViewModel = {
+  rollout: ReturnType<typeof getRentRollout>;
   totals: {
     claimableNowSol: string;
     projectedNextPhaseTotalSol: string;
@@ -34,17 +35,19 @@ export type ScanDisplayViewModel = {
 };
 
 export function buildScanViewModel(scanResult: RentBackApiResult): ScanDisplayViewModel {
+  const rollout = getRentRollout(scanResult.rentLamportsPerByte);
+  const nextPhase = rollout.next;
   const claimableNowLamports = BigInt(scanResult.totals.claimableNowLamports);
   // Keep historical phase-2 API fields unchanged; calculate the next phase
   // from the scanned balances, including accounts already reclaimed today.
-  const additionalUnlockNextPhaseLamports = scanResult.accounts.reduce((total, account) => {
+  const additionalUnlockNextPhaseLamports = nextPhase ? scanResult.accounts.reduce((total, account) => {
     if (account.isNativeWrapped) return total;
     const projected = calculateProjectedClaimableLamports(
       BigInt(account.lamports),
-      projectRentMinimumFromLamportsPerByte(account.dataSize, NEXT_RENT_PHASE.lamportsPerByte),
+      projectRentMinimumFromLamportsPerByte(account.dataSize, nextPhase.lamportsPerByte),
     );
     return total + additionalUnlock(BigInt(account.claimableNowLamports), projected);
-  }, 0n);
+  }, 0n) : 0n;
   const projectedPhase2TotalSol = formatLamportsAsSol(
     claimableNowLamports + BigInt(scanResult.totals.additionalUnlockPhase2Lamports),
   );
@@ -71,6 +74,7 @@ export function buildScanViewModel(scanResult: RentBackApiResult): ScanDisplayVi
   });
 
   return {
+    rollout,
     totals: {
       claimableNowSol: `${scanResult.totals.claimableNowSol} SOL`,
       projectedNextPhaseTotalSol: `${formatLamportsAsSol(claimableNowLamports + additionalUnlockNextPhaseLamports)} SOL`,

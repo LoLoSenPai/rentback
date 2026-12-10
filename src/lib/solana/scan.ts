@@ -6,6 +6,7 @@ import {
   RENT_PHASE_FINAL_LAMPORTS_PER_BYTE,
 } from "@/lib/rent-phases";
 import {
+  projectedRentMinimum,
   buildTokenAccountProjection,
   formatLamportsAsSol,
   sumScanTotals,
@@ -35,6 +36,7 @@ export type ScanAccount = TokenAccountProjection;
 export type RentBackResult = {
   scannedWallet: string;
   scannedAt: string;
+  rentLamportsPerByte?: number;
   accounts: ScanAccount[];
   totals: ScanTotals & {
     claimableNowSol: string;
@@ -130,6 +132,7 @@ export function toRentBackApiResult(scanResult: RentBackResult): RentBackApiResu
   return {
     scannedWallet: scanResult.scannedWallet,
     scannedAt: scanResult.scannedAt,
+    rentLamportsPerByte: scanResult.rentLamportsPerByte,
     accounts: scanResult.accounts.map(toApiAccount),
     totals: toApiTotals(scanResult.totals),
   };
@@ -139,6 +142,7 @@ const PROGRAM_NAME_SPL = "SPL Token";
 const PROGRAM_NAME_TOKEN_2022 = "Token-2022";
 
 const RENT_MINIMUM_CACHE_TTL_MS = 60 * 1000;
+const STANDARD_TOKEN_ACCOUNT_SIZE = 165;
 
 type RentMinimumCacheEntry = {
   minimumLamports: bigint;
@@ -317,8 +321,13 @@ export async function scanWalletRentProjection(walletAddress: string): Promise<R
   ]);
 
   const allAccounts = [...tokenAccounts, ...token2022Accounts];
-  const uniqueSizes = [...new Set(allAccounts.map((account) => account.dataSize))];
+  const uniqueSizes = [...new Set([STANDARD_TOKEN_ACCOUNT_SIZE, ...allAccounts.map((account) => account.dataSize)])];
   const rentMinimumBySize = await getRentMinimumsForSizes(rpc, uniqueSizes);
+  const standardMinimum = rentMinimumBySize.get(STANDARD_TOKEN_ACCOUNT_SIZE)!;
+  const standardStorageBytes = projectedRentMinimum(STANDARD_TOKEN_ACCOUNT_SIZE);
+  const rentLamportsPerByte = standardMinimum % standardStorageBytes === 0n
+    ? Number(standardMinimum / standardStorageBytes)
+    : undefined;
 
   const projections = allAccounts.map((rawAccount) => toProjectionAccount(rawAccount, rentMinimumBySize)).sort(sortByClaimableDesc);
   const totals = sumScanTotals(projections);
@@ -326,6 +335,7 @@ export async function scanWalletRentProjection(walletAddress: string): Promise<R
   return {
     scannedWallet: walletAddress,
     scannedAt: new Date().toISOString(),
+    rentLamportsPerByte,
     accounts: projections,
     totals: {
       ...totals,

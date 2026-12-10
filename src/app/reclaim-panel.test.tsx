@@ -77,6 +77,18 @@ describe("reclaim review consent", () => {
     await screen.findByRole("button", { name: "Refresh expired review" });
     expect(mocks.execute).not.toHaveBeenCalled();
   });
+  it("clears the review when the same wallet is scanned again manually", async () => {
+    mocks.request.mockResolvedValue(review());
+    const onConnect = vi.fn();
+    const onRescan = vi.fn();
+    const { rerender } = render(<ReclaimPanel scan={scan} onConnect={onConnect} onRescan={onRescan} />);
+    fireEvent.click(screen.getByRole("button", { name: "Review reclaim" }));
+    await screen.findByRole("button", { name: /next transaction/ });
+    rerender(<ReclaimPanel scan={scan} manualScanRevision={1} onConnect={onConnect} onRescan={onRescan} />);
+    expect(screen.getByRole("button", { name: "Review reclaim" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /next transaction/ })).toBeNull();
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
   it("restores unresolved receipts and blocks a new reclaim", async () => {
     sessionStorage.setItem("rentback:reclaim-receipts:v1", JSON.stringify([{ owner: wallet, batch: review().batches[0], status: "pending" }]));
     render(<ReclaimPanel scan={scan} onConnect={vi.fn()} onRescan={vi.fn()} />);
